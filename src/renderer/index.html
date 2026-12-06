@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LesonOS Launcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Ambient orbs matching leson-os.online -->
+  <div class="bg-grid"></div>
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+
+  <!-- Custom Frameless Titlebar -->
+  <header class="titlebar">
+    <div class="tb-brand">
+      <img src="../../build/icon.png" class="tb-icon" alt="LesonOS" />
+      <span class="logo">LESONOS-MC</span>
+      <span class="ver-pill" id="verPill">v1.0.3</span>
+    </div>
+    <div class="tb-center">
+      <div class="status-pill" id="statusPill" title="Живой статус сети leson-os.online">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Проверка сети...</span>
+      </div>
+    </div>
+    <div class="tb-controls">
+      <button class="tb-btn" id="btnMin" title="Свернуть">—</button>
+      <button class="tb-btn" id="btnMax" title="Развернуть">□</button>
+      <button class="tb-btn tb-close" id="btnClose" title="Закрыть">✕</button>
+    </div>
+  </header>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="play">
+          <span class="nav-ic">▶</span><span>Играть</span>
+        </button>
+        <button class="nav-item" data-tab="servers">
+          <span class="nav-ic">◈</span><span>Профили</span>
+        </button>
+        <button class="nav-item" data-tab="news">
+          <span class="nav-ic">✦</span><span>Новости</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-ic">⚙</span><span>Настройки</span>
+        </button>
+        <button class="nav-item" data-tab="console">
+          <span class="nav-ic">⌘</span><span>Консоль</span>
+        </button>
+      </nav>
+
+      <div class="quick-links">
+        <div class="ql-label">ЭКОСИСТЕМА</div>
+        <button class="ql-btn" data-url="https://leson-os.online">🌐 Сайт проекта</button>
+        <button class="ql-btn" data-url="https://leson-os.online/#donate">💎 Магазин и донат</button>
+        <button class="ql-btn" data-url="https://leson-os.online/#cases">🎁 Кейсы и рулетка</button>
+        <button class="ql-btn" data-url="https://lesonos-fluxer.duckdns.org/invite/WjCOTgWq">💬 Сообщество Fluxer</button>
+      </div>
+
+      <!-- Account Card -->
+      <div class="user-card" id="userCard">
+        <img id="userAvatar" class="user-av" src="" alt="" />
+        <div class="user-meta">
+          <div class="user-name" id="userName">Не авторизован</div>
+          <div class="user-sub">
+            <span class="rank-badge" id="userRank">ГОСТЬ</span>
+            <span class="coins-badge" id="userCoins" style="display:none;">0 LC</span>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnSwitchAcc" title="Аккаунт / Войти">⇄</button>
+      </div>
+    </aside>
+
+    <!-- Content Area -->
+    <main class="content">
+      <!-- TAB: PLAY -->
+      <section class="tab-panel active" id="tab-play">
+        <div class="hero-card">
+          <div class="hero-badge"><span class="dot on"></span> ОФИЦИАЛЬНЫЙ ЛАУНЧЕР LESON-OS.ONLINE</div>
+          <h1 class="hero-title" id="heroServerName">LesonOS-MC • Основной (RU)</h1>
+          <p class="hero-desc" id="heroServerDesc">Прямое подключение для РФ и СНГ. Vanilla+, Анархия, Хаб, GunGame и Мини-игры.</p>
+
+          <div class="hero-meta-row">
+            <div class="meta-chip"><span>Адрес</span><strong id="heroAddr">leson-os.online</strong></div>
+            <div class="meta-chip"><span>Версия</span><strong id="heroVer">MC 26.3</strong></div>
+            <div class="meta-chip"><span>Java</span><strong id="heroJava">Java 25+</strong></div>
+            <div class="meta-chip"><span>Память</span><strong id="heroRam">4096 МБ</strong></div>
+          </div>
+
+          <!-- Progress bar -->
+          <div class="progress-wrap" id="progressWrap" style="display:none;">
+            <div class="progress-head">
+              <span id="progressMsg">Подготовка...</span>
+              <span id="progressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn btn-play" id="btnPlay">
+              <span id="btnPlayText">▶ ИГРАТЬ</span>
+            </button>
+            <button class="btn secondary" id="btnOpenFolder">📁 Папка клиента</button>
+            <button class="btn secondary" id="btnPickProfile">◈ Сменить профиль</button>
+          </div>
+        </div>
+
+        <!-- Latest News Strip -->
+        <div class="section-head">
+          <h2>Последние новости с сайта</h2>
+          <button class="link-btn" id="btnAllNews">Все новости →</button>
+        </div>
+        <div class="news-grid" id="homeNewsGrid">
+          <div class="glass-card news-empty">Загрузка новостей с leson-os.online...</div>
+        </div>
+      </section>
+
+      <!-- TAB: SERVERS / PROFILES -->
+      <section class="tab-panel" id="tab-servers">
+        <div class="section-head">
+          <h2>Выбор профиля и маршрута</h2>
+          <button class="btn secondary sm" id="btnRefreshDistro">↻ Обновить список</button>
+        </div>
+        <div class="servers-grid" id="serversGrid"></div>
+      </section>
+
+      <!-- TAB: NEWS -->
+      <section class="tab-panel" id="tab-news">
+        <div class="section-head">
+          <h2>Новости проекта LesonOS-MC</h2>
+          <button class="btn secondary sm" id="btnReloadNews">↻ Обновить</button>
+        </div>
+        <div class="news-full-list" id="fullNewsList"></div>
+      </section>
+
+      <!-- TAB: SETTINGS -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="section-head">
+          <h2>Настройки лаунчера и игры</h2>
+          <button class="btn secondary sm" id="btnCheckUpd">↻ Проверить обновления</button>
+        </div>
+
+        <div class="settings-grid">
+          <div class="glass-card">
+            <h3>Оперативная память (RAM)</h3>
+            <p class="dim" id="ramTotalHint">Доступно на ПК: —</p>
+            <div class="field-row">
+              <label>Максимум: <b id="lblRamMax">4096 МБ</b></label>
+              <input type="range" id="rngRamMax" min="1024" max="16384" step="512" value="4096" />
+            </div>
+            <div class="field-row">
+              <label>Минимум: <b id="lblRamMin">2048 МБ</b></label>
+              <input type="range" id="rngRamMin" min="1024" max="8192" step="512" value="2048" />
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <h3>Экран и подключение</h3>
+            <div class="field-row two-col">
+              <div>
+                <label>Ширина</label>
+                <input type="number" id="inpWidth" min="640" max="3840" value="1280" />
+              </div>
+              <div>
+                <label>Высота</label>
+                <input type="number" id="inpHeight" min="480" max="2160" value="720" />
+              </div>
+            </div>
+            <label class="toggle-row"><input type="checkbox" id="chkFullscreen" /><span>Запускать в полноэкранном режиме</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkAutoConnect" checked /><span>Автоподключение к серверу при старте</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkHideLaunch" checked /><span>Сворачивать лаунчер после запуска игры</span></label>
+          </div>
+
+          <div class="glass-card">
+            <h3>Java и аргументы JVM</h3>
+            <label>Путь к Java (оставьте пустым для автоустановки OpenJDK 25/21)</label>
+            <div class="input-with-btn">
+              <input type="text" id="inpJava" placeholder="Автовыбор (рекомендуется)" />
+              <button class="btn secondary sm" id="btnPickJava">Обзор</button>
+            </div>
+            <label>Дополнительные JVM-флаги</label>
+            <input type="text" id="inpJvmOpts" placeholder="-XX:+UseStringDeduplication" />
+          </div>
+
+          <div class="glass-card">
+            <h3>Обслуживание</h3>
+            <p class="dim">Все файлы хранятся в отдельной папке <code>.lesonoslauncher</code>.</p>
+            <div class="btn-row">
+              <button class="btn secondary sm" id="btnOpenDataDir">📁 Папка лаунчера</button>
+              <button class="btn danger sm" id="btnClearCache">🗑 Сбросить кэш файлов</button>
+            </div>
+            <div class="btn-row" style="margin-top:14px;">
+              <button class="btn" id="btnSaveSettings">Сохранить настройки</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: CONSOLE -->
+      <section class="tab-panel" id="tab-console">
+        <div class="section-head">
+          <h2>Логи запуска Minecraft</h2>
+          <button class="btn secondary sm" id="btnClearLogs">Очистить</button>
+        </div>
+        <pre class="console-box" id="consoleBox">[LesonOS Launcher v1.0.3] Готов к запуску.</pre>
+      </section>
+    </main>
+  </div>
+
+  <!-- Login / Account Modal -->
+  <div class="modal-backdrop" id="authModal" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Вход в LesonOS-MC</h2>
+        <button class="icon-btn" id="btnCloseAuth">✕</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabAuthLeson">Аккаунт LesonOS</button>
+        <button class="auth-tab" id="tabAuthMs">Microsoft (Лицензия)</button>
+      </div>
+
+      <form id="formLesonLogin" class="auth-form">
+        <label>Игровой ник</label>
+        <input type="text" id="loginUser" placeholder="Ваш ник на leson-os.online" autocomplete="username" required />
+        <label>Пароль</label>
+        <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required />
+        <div id="twofaBlock" style="display:none;">
+          <label id="twofaLabel">Код двухфакторной защиты (2FA)</label>
+          <input type="text" id="loginCode" placeholder="6-значный код" maxlength="8" inputmode="numeric" />
+        </div>
+        <div class="auth-error" id="authError"></div>
+        <button type="submit" class="btn" style="width:100%;" id="btnSubmitLogin">Войти</button>
+        <p class="auth-hint">Нет аккаунта? <a href="#" id="lnkRegister">Зарегистрируйтесь на leson-os.online</a></p>
+      </form>
+
+      <div id="formMsLogin" class="auth-form" style="display:none; text-align:center;">
+        <p class="dim" style="margin-bottom:18px;">Используйте официальную лицензию Minecraft Java Edition через Microsoft OAuth.</p>
+        <button class="btn" id="btnMsAuth" style="width:100%;">Войти через Microsoft</button>
+        <div class="auth-error" id="msError"></div>
+      </div>
+
+      <!-- Saved accounts -->
+      <div class="saved-accs" id="savedAccsWrap" style="display:none;">
+        <div class="ql-label" style="margin-bottom:8px;">СОХРАНЁННЫЕ АККАУНТЫ</div>
+        <div id="savedAccsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
