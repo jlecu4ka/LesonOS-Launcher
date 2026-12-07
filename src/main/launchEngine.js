@@ -100,6 +100,35 @@ function buildServersDatBuffer(entries) {
     return Buffer.concat(parts)
 }
 
+// First-launch defaults: FOV 100, master volume 10%, music 10%, no first-time accessibility onboarding.
+// FOV/volume are applied only once (marker file) so the player's later changes are respected.
+async function ensureDefaultOptions(instanceDir) {
+    try {
+        await fs.ensureDir(instanceDir)
+        const optPath = path.join(instanceDir, 'options.txt')
+        const marker = path.join(instanceDir, '.lesonos_defaults_v1')
+        const lines = (await fs.pathExists(optPath)) ? (await fs.readFile(optPath, 'utf8')).split(/\r?\n/).filter(l => l.length) : []
+        const setKey = (k, v) => {
+            const i = lines.findIndex(l => l.startsWith(k + ':'))
+            if (i >= 0) lines[i] = `${k}:${v}`
+            else lines.push(`${k}:${v}`)
+        }
+        // Always skip the first-time setup screen
+        setKey('onboardAccessibility', 'false')
+        setKey('joinedFirstServer', 'true')
+        if (!(await fs.pathExists(marker))) {
+            setKey('fov', '100')
+            setKey('soundCategory_master', '0.1')
+            setKey('soundCategory_music', '0.1')
+            await fs.writeFile(marker, new Date().toISOString())
+        }
+        await fs.writeFile(optPath, lines.join('\n') + '\n')
+        return true
+    } catch {
+        return false
+    }
+}
+
 async function ensureAutoAcceptResourcePack(instanceDir) {
     try {
         await fs.ensureDir(instanceDir)
@@ -286,6 +315,7 @@ async function launchGame(serverId, authUser, launcherVersion, callbacks) {
 
     // Ensure servers.dat has LesonOS RU + Global with acceptTextures: 1 (auto-accept server resource packs)
     const instanceDir = path.join(cfg.getInstancesDir(), server.rawServer.id)
+    await ensureDefaultOptions(instanceDir)
     const rpOk = await ensureAutoAcceptResourcePack(instanceDir)
     if (onLog && rpOk) {
         onLog('info', `[LesonOS] servers.dat синхронизирован (acceptTextures=1 для leson-os.online и eu.leson-os.online)`)
@@ -313,6 +343,7 @@ module.exports = {
     launchGame,
     isRunning,
     ensureAutoAcceptResourcePack,
+    ensureDefaultOptions,
     parseServersDat,
     buildServersDatBuffer
 }
