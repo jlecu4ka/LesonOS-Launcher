@@ -255,9 +255,34 @@ async function launchGame(serverId, authUser, launcherVersion, callbacks) {
         }
     }
 
-    const vanillaManifest = fullRepair.vanillaManifest
-    const modManifest = fullRepair.modManifest
     fullRepair.destroyReceiver()
+
+    // FullRepair is only an IPC transmitter: manifests must be read from disk
+    const mcVer = server.rawServer.minecraftVersion
+    const vanillaPath = path.join(cfg.getCommonDir(), 'versions', mcVer, `${mcVer}.json`)
+    if (!(await fs.pathExists(vanillaPath))) {
+        throw new Error(`Не найден манифест Minecraft ${mcVer}: ${vanillaPath}. Нажмите «Сбросить кэш файлов» в Настройках и повторите.`)
+    }
+    const vanillaManifest = await fs.readJson(vanillaPath)
+
+    let modManifest = null
+    const findManifestModule = list => {
+        for (const m of list || []) {
+            if (m.rawModule.type === 'VersionManifest') return m
+            const sub = findManifestModule(m.subModules)
+            if (sub) return sub
+        }
+        return null
+    }
+    const mm = findManifestModule(server.modules)
+    if (mm) {
+        const p = mm.getPath()
+        if (await fs.pathExists(p)) {
+            modManifest = await fs.readJson(p)
+        } else if (onLog) {
+            onLog('warn', `[LesonOS] Манифест загрузчика не найден: ${p}`)
+        }
+    }
 
     // Ensure servers.dat has LesonOS RU + Global with acceptTextures: 1 (auto-accept server resource packs)
     const instanceDir = path.join(cfg.getInstancesDir(), server.rawServer.id)
