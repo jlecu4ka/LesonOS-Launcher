@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id)
 
 let appState = {
-  version: '1.0.3',
+  version: '1.0.5',
   totalRamMb: 8192,
   settings: {},
   selectedServer: 'LesonOS-Main-RU',
@@ -420,3 +420,93 @@ window.lesonAPI.onUpdateEvent(ev => {
   refreshNews()
   setInterval(refreshStatus, 30000)
 })()
+
+
+// === v1.0.5: Website-Synced Seasonal Themes (Summer = stock orange!) + Profile Tab ===
+(function initLauncherSeasonalTheme() {
+  const now = new Date();
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+  let theme = 'default';
+  if ((m === 12 && d >= 18) || (m === 1 && d <= 14)) theme = 'newyear';
+  else if (m === 12 || m === 1 || m === 2) theme = 'winter';
+  else if (m >= 3 && m <= 5) theme = 'spring';
+  else if (m >= 6 && m <= 8) theme = 'default'; // Summer uses stock orange!
+  else if (m === 10 && d >= 20) theme = 'halloween';
+  else if (m >= 9 && m <= 11) theme = 'autumn';
+
+  if (theme !== 'default') document.body.classList.add('season-' + theme);
+
+  // Subtle GPU-light seasonal particle canvas (30 FPS)
+  if (['winter', 'newyear', 'spring', 'autumn', 'halloween'].includes(theme)) {
+    const cv = document.createElement('canvas');
+    cv.id = 'launcherAmbientCanvas';
+    document.body.prepend(cv);
+    const ctx = cv.getContext('2d');
+    const resize = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
+    resize();
+    window.addEventListener('resize', resize);
+    const palette = theme === 'spring' ? ['#f9a8d4', '#fbcfe8', '#6ee7b7']
+      : (theme === 'autumn' || theme === 'halloween') ? ['#fb923c', '#f59e0b', '#a855f7']
+      : ['#ffffff', '#e0f2fe', '#bae6fd'];
+    const pts = Array.from({ length: 42 }, () => ({
+      x: Math.random() * cv.width, y: Math.random() * cv.height,
+      r: 1.5 + Math.random() * 2.6, vy: 0.45 + Math.random() * 0.9,
+      vx: (Math.random() - 0.5) * 0.5, c: palette[Math.floor(Math.random() * palette.length)]
+    }));
+    let last = 0;
+    const loop = (t) => {
+      if (!document.hidden && t - last >= 33) {
+        last = t;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        for (const p of pts) {
+          p.y += p.vy; p.x += p.vx + Math.sin(p.y * 0.015) * 0.3;
+          if (p.y > cv.height + 10) { p.y = -8; p.x = Math.random() * cv.width; }
+          if (p.x > cv.width + 10) p.x = -8;
+          if (p.x < -10) p.x = cv.width + 8;
+          ctx.fillStyle = p.c;
+          ctx.globalAlpha = 0.62;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  // Sync dynamic version badge + Profile panel
+  setTimeout(() => {
+    const vp = document.getElementById('verPill');
+    if (vp && appState.version) vp.textContent = 'v' + appState.version;
+    const syncProf = async () => {
+      const acc = appState.selectedAccount;
+      if (!acc) return;
+      const nick = acc.displayName || acc.username || 'Игрок';
+      const elN = document.getElementById('profNick');
+      const elR = document.getElementById('profRankBadge');
+      const elC = document.getElementById('profCoins');
+      const elA = document.getElementById('profBigAvatar');
+      if (elN) elN.textContent = nick;
+      if (elR) elR.textContent = (acc.rank || 'default').toUpperCase();
+      if (elC) elC.textContent = (acc.coins || 0) + ' LC';
+      if (elA) elA.src = `https://leson-os.online/get_avatar.php?u=${encodeURIComponent(nick)}`;
+      try {
+        const res = await fetch(`https://leson-os.online/activity_api.php?action=leaderboard&limit=50`).then(r => r.json());
+        const me = (res.leaderboard || []).find(x => x.username.toLowerCase() === nick.toLowerCase());
+        const elAct = document.getElementById('profActivity');
+        if (elAct) elAct.textContent = me ? `${me.points} ⚡ (#${me.pos})` : '0 ⚡';
+      } catch (_) {}
+    };
+    syncProf();
+    document.querySelector('[data-tab="profile"]')?.addEventListener('click', syncProf);
+    document.getElementById('btnOpenWebProfile')?.addEventListener('click', () => {
+      const acc = appState.selectedAccount;
+      const u = acc ? encodeURIComponent(acc.displayName || acc.username) : '';
+      window.api?.openExternal?.(`https://leson-os.online/#profile${u ? '?u=' + u : ''}`);
+    });
+    document.getElementById('btnOpenShadersDir')?.addEventListener('click', () => {
+      window.api?.openInstanceDir?.() || window.api?.openDataDir?.();
+      showToast('Открой папку shaderpacks внутри клиента для шейдеров Iris!');
+    });
+  }, 600);
+})();

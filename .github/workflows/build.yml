@@ -66,3 +66,4 @@ jobs:
           source: "all-builds/*.exe,all-builds/*.AppImage,all-builds/*.dmg"
           target: "/opt/sites/minecraft/builds/"
           strip_components: 1
+          overwrite: true

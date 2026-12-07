@@ -1,3 +1,34 @@
+
+function buildServersDatBuffer(entries) {
+  const parts = [];
+  const wByte = b => parts.push(Buffer.from([b & 0xff]));
+  const wShort = n => { const b = Buffer.alloc(2); b.writeUInt16BE(n, 0); parts.push(b); };
+  const wInt = n => { const b = Buffer.alloc(4); b.writeInt32BE(n, 0); parts.push(b); };
+  const wStr = s => { const sb = Buffer.from(String(s), 'utf8'); wShort(sb.length); parts.push(sb); };
+  wByte(10); wStr(''); // Root TAG_Compound
+  wByte(9); wStr('servers'); // TAG_List "servers"
+  wByte(10); wInt(entries.length);
+  for (const e of entries) {
+    wByte(8); wStr('name'); wStr(e.name);
+    wByte(8); wStr('ip'); wStr(e.ip);
+    wByte(1); wStr('acceptTextures'); wByte(1); // 1 = Auto-accept server resource packs!
+    wByte(0); // End compound
+  }
+  wByte(0); // End root
+  return Buffer.concat(parts);
+}
+
+async function ensureAutoAcceptResourcePack(instanceDir) {
+  try {
+    const sdat = path.join(instanceDir, 'servers.dat');
+    const buf = buildServersDatBuffer([
+      { name: 'LesonOS-MC (RU)', ip: 'leson-os.online' },
+      { name: 'LesonOS-MC (Global)', ip: 'eu.leson-os.online' }
+    ]);
+    await fs.writeFile(sdat, buf);
+  } catch (_) {}
+}
+
 const fs = require('fs-extra')
 const path = require('path')
 const { DistributionAPI } = require('helios-core/common')

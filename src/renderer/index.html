@@ -20,7 +20,7 @@
     <div class="tb-brand">
       <img src="../../build/icon.png" class="tb-icon" alt="LesonOS" />
       <span class="logo">LESONOS-MC</span>
-      <span class="ver-pill" id="verPill">v1.0.3</span>
+      <span class="ver-pill" id="verPill">v1.0.5</span>
     </div>
     <div class="tb-center">
       <div class="status-pill" id="statusPill" title="Живой статус сети leson-os.online">
@@ -44,7 +44,10 @@
           <span class="nav-ic">▶</span><span>Играть</span>
         </button>
         <button class="nav-item" data-tab="servers">
-          <span class="nav-ic">◈</span><span>Профили</span>
+          <span class="nav-ic">◈</span><span>Сервера</span>
+        </button>
+        <button class="nav-item" data-tab="profile">
+          <span class="nav-ic">👤</span><span>Профиль</span>
         </button>
         <button class="nav-item" data-tab="news">
           <span class="nav-ic">✦</span><span>Новости</span>
@@ -135,6 +138,32 @@
       </section>
 
       <!-- TAB: NEWS -->
+      
+      <!-- PROFILE TAB -->
+      <section class="tab-panel" id="tab-profile">
+        <div class="panel-head">
+          <h2>Профиль игрока</h2>
+          <p>Синхронизировано с <span style="color:var(--accent)">leson-os.online</span></p>
+        </div>
+        <div class="card" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:24px;">
+          <img id="profBigAvatar" src="https://leson-os.online/get_avatar.php?username=Steve" alt="Avatar" style="width:96px;height:96px;border-radius:18px;border:2px solid rgba(255,152,0,.45);background:#0c0e18;object-fit:cover;" />
+          <div style="flex:1;min-width:220px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+              <h3 id="profNick" style="font-size:1.45rem;margin:0;">Не авторизован</h3>
+              <span id="profRankBadge" class="ver-pill">ГОСТЬ</span>
+            </div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;font-size:.92rem;color:#cbd5e1;">
+              <span>💎 Баланс: <b id="profCoins" style="color:#ffd180">0 LC</b></span>
+              <span title="Выдаётся за активность на сайте и в игре">⚡ Активность: <b id="profActivity" style="color:#38bdf8">—</b></span>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnOpenWebProfile" style="padding:10px 18px;border-radius:12px;border:none;cursor:pointer;font-weight:700;">🌐 Открыть профиль на сайте</button>
+              <button class="btn-secondary" id="btnOpenShadersDir" style="padding:10px 18px;border-radius:12px;cursor:pointer;font-weight:600;">✨ Папка шейдеров (Iris)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="tab-panel" id="tab-news">
         <div class="section-head">
           <h2>Новости проекта LesonOS-MC</h2>
