@@ -17,15 +17,26 @@ contextBridge.exposeInMainWorld('lesonAPI', {
     selectServer: (id) => ipcRenderer.invoke('server:select', id),
     refreshDistro: () => ipcRenderer.invoke('distro:refresh'),
 
-    // Auth
+    // Auth & Profile
     loginLeson: (payload) => ipcRenderer.invoke('auth:loginLeson', payload),
     loginMicrosoft: () => ipcRenderer.invoke('auth:loginMicrosoft'),
     selectAccount: (uuid) => ipcRenderer.invoke('auth:select', uuid),
     logoutAccount: (uuid) => ipcRenderer.invoke('auth:logout', uuid),
+    refreshProfile: (username) => ipcRenderer.invoke('profile:refresh', username),
 
     // Live website data
     getServerStatus: () => ipcRenderer.invoke('net:serverStatus'),
     getNews: () => ipcRenderer.invoke('net:news'),
+    getSiteTheme: () => ipcRenderer.invoke('net:siteTheme'),
+
+    // Iris Shaders
+    listShaders: (serverId) => ipcRenderer.invoke('shaders:list', serverId),
+    setShaderConfig: (payload) => ipcRenderer.invoke('shaders:set', payload),
+    openShadersDir: (serverId) => ipcRenderer.invoke('shaders:openDir', serverId),
+    importShaders: (serverId) => ipcRenderer.invoke('shaders:import', serverId),
+    deleteShader: (payload) => ipcRenderer.invoke('shaders:delete', payload),
+    getShaderCatalog: () => ipcRenderer.invoke('shaders:catalog'),
+    downloadShader: (payload) => ipcRenderer.invoke('shaders:download', payload),
 
     // Launch
     launch: (serverId) => ipcRenderer.invoke('game:launch', serverId),
@@ -38,5 +49,6 @@ contextBridge.exposeInMainWorld('lesonAPI', {
     onProgress: (cb) => ipcRenderer.on('game:progress', (_, data) => cb(data)),
     onLog: (cb) => ipcRenderer.on('game:log', (_, data) => cb(data)),
     onGameState: (cb) => ipcRenderer.on('game:state', (_, data) => cb(data)),
-    onUpdateEvent: (cb) => ipcRenderer.on('updater:event', (_, data) => cb(data))
+    onUpdateEvent: (cb) => ipcRenderer.on('updater:event', (_, data) => cb(data)),
+    onShaderProgress: (cb) => ipcRenderer.on('shaders:progress', (_, data) => cb(data))
 })

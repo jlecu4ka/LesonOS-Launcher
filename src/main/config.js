@@ -14,7 +14,7 @@ const totalRamMb = Math.floor(os.totalmem() / (1024 * 1024))
 const defaultMaxRam = totalRamMb >= 16000 ? 4096 : (totalRamMb >= 8000 ? 3072 : 2048)
 
 const DEFAULTS = {
-    version: '1.0.3',
+    version: '1.0.6',
     settings: {
         dataDirectory: DEFAULT_DATA_DIR,
         ramMin: 2048,
@@ -25,7 +25,8 @@ const DEFAULTS = {
         autoConnect: true,
         hideOnLaunch: true,
         javaPath: '',
-        jvmOpts: ''
+        jvmOpts: '',
+        themeOverride: 'auto'
     },
     selectedServer: 'LesonOS-Main-RU',
     selectedAccount: null,
@@ -36,6 +37,7 @@ let configPath = null
 let state = null
 
 function init() {
+    const appVer = (app && typeof app.getVersion === 'function') ? app.getVersion() : DEFAULTS.version
     configPath = path.join(app.getPath('userData'), 'lesonos-config.json')
     fs.ensureDirSync(path.dirname(configPath))
     if (fs.existsSync(configPath)) {
@@ -44,14 +46,15 @@ function init() {
             state = {
                 ...DEFAULTS,
                 ...loaded,
+                version: appVer,
                 settings: { ...DEFAULTS.settings, ...(loaded.settings || {}) },
                 accounts: loaded.accounts || {}
             }
         } catch {
-            state = JSON.parse(JSON.stringify(DEFAULTS))
+            state = JSON.parse(JSON.stringify({ ...DEFAULTS, version: appVer }))
         }
     } else {
-        state = JSON.parse(JSON.stringify(DEFAULTS))
+        state = JSON.parse(JSON.stringify({ ...DEFAULTS, version: appVer }))
     }
     fs.ensureDirSync(state.settings.dataDirectory)
     fs.ensureDirSync(getCommonDir())
@@ -123,10 +126,18 @@ function getSelectedAccount() {
 
 function upsertAccount(acc) {
     const s = getState()
-    s.accounts[acc.uuid] = acc
+    s.accounts[acc.uuid] = { ...(s.accounts[acc.uuid] || {}), ...acc }
     s.selectedAccount = acc.uuid
     save()
-    return acc
+    return s.accounts[acc.uuid]
+}
+
+function patchAccount(uuid, patch) {
+    const s = getState()
+    if (!uuid || !s.accounts[uuid]) return null
+    s.accounts[uuid] = { ...s.accounts[uuid], ...patch }
+    save()
+    return s.accounts[uuid]
 }
 
 function selectAccount(uuid) {
@@ -165,6 +176,7 @@ module.exports = {
     getAccounts,
     getSelectedAccount,
     upsertAccount,
+    patchAccount,
     selectAccount,
     removeAccount,
     totalRamMb

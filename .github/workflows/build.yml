@@ -64,6 +64,24 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           source: "all-builds/*.exe,all-builds/*.AppImage,all-builds/*.dmg"
-          target: "/opt/sites/minecraft/builds/"
+          target: "/opt/sites/minecraft/builds/.staging/"
           strip_components: 1
           overwrite: true
+          timeout: 60s
+          command_timeout: 15m
+
+      - name: Atomic Publish & Verify Builds on Server
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -euo pipefail
+            for f in LesonOS-Launcher-Setup.exe LesonOS-Launcher.AppImage LesonOS-Launcher-arm64.dmg; do
+              test -s "/opt/sites/minecraft/builds/.staging/$f"
+              chmod a+r "/opt/sites/minecraft/builds/.staging/$f"
+              mv -f "/opt/sites/minecraft/builds/.staging/$f" "/opt/sites/minecraft/builds/$f"
+            done
+            rmdir /opt/sites/minecraft/builds/.staging || true
+            ls -lh /opt/sites/minecraft/builds/

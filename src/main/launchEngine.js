@@ -1,34 +1,4 @@
 
-function buildServersDatBuffer(entries) {
-  const parts = [];
-  const wByte = b => parts.push(Buffer.from([b & 0xff]));
-  const wShort = n => { const b = Buffer.alloc(2); b.writeUInt16BE(n, 0); parts.push(b); };
-  const wInt = n => { const b = Buffer.alloc(4); b.writeInt32BE(n, 0); parts.push(b); };
-  const wStr = s => { const sb = Buffer.from(String(s), 'utf8'); wShort(sb.length); parts.push(sb); };
-  wByte(10); wStr(''); // Root TAG_Compound
-  wByte(9); wStr('servers'); // TAG_List "servers"
-  wByte(10); wInt(entries.length);
-  for (const e of entries) {
-    wByte(8); wStr('name'); wStr(e.name);
-    wByte(8); wStr('ip'); wStr(e.ip);
-    wByte(1); wStr('acceptTextures'); wByte(1); // 1 = Auto-accept server resource packs!
-    wByte(0); // End compound
-  }
-  wByte(0); // End root
-  return Buffer.concat(parts);
-}
-
-async function ensureAutoAcceptResourcePack(instanceDir) {
-  try {
-    const sdat = path.join(instanceDir, 'servers.dat');
-    const buf = buildServersDatBuffer([
-      { name: 'LesonOS-MC (RU)', ip: 'leson-os.online' },
-      { name: 'LesonOS-MC (Global)', ip: 'eu.leson-os.online' }
-    ]);
-    await fs.writeFile(sdat, buf);
-  } catch (_) {}
-}
-
 const fs = require('fs-extra')
 const path = require('path')
 const { DistributionAPI } = require('helios-core/common')
@@ -45,6 +15,131 @@ const cfg = require('./config')
 const LesonProcessBuilder = require('./processBuilder')
 
 const DISTRO_URL = 'https://leson-os.online/launcher/distribution.json'
+
+const REQUIRED_SERVERS = [
+    { name: 'LesonOS-MC (RU)', ip: 'leson-os.online' },
+    { name: 'LesonOS-MC (Global)', ip: 'eu.leson-os.online' }
+]
+
+// Minimal uncompressed NBT parser for Minecraft servers.dat (preserves custom user servers)
+function parseServersDat(buf) {
+    if (!Buffer.isBuffer(buf) || buf.length < 5 || buf[0] !== 10) return []
+    let pos = 1
+    const rByte = () => { const v = buf.readInt8(pos); pos += 1; return v }
+    const rShort = () => { const v = buf.readUInt16BE(pos); pos += 2; return v }
+    const rInt = () => { const v = buf.readInt32BE(pos); pos += 4; return v }
+    const rStr = () => { const len = rShort(); const s = buf.toString('utf8', pos, pos + len); pos += len; return s }
+    const skipPayload = type => {
+        switch (type) {
+            case 1: pos += 1; break
+            case 2: pos += 2; break
+            case 3: case 5: pos += 4; break
+            case 4: case 6: pos += 8; break
+            case 7: pos += rInt(); break
+            case 8: pos += rShort(); break
+            case 9: { const et = rByte(); const n = rInt(); for (let i = 0; i < n; i++) skipPayload(et); break }
+            case 10: while (pos < buf.length) { const t = rByte(); if (t === 0) break; rStr(); skipPayload(t) } break
+            case 11: pos += rInt() * 4; break
+            case 12: pos += rInt() * 8; break
+            default: throw new Error('Unknown NBT tag ' + type)
+        }
+    }
+    try {
+        rStr() // root name
+        while (pos < buf.length) {
+            const tag = rByte()
+            if (tag === 0) break
+            const name = rStr()
+            if (tag === 9 && name === 'servers') {
+                const elemType = rByte()
+                const count = rInt()
+                if (elemType !== 10) return []
+                const out = []
+                for (let i = 0; i < count; i++) {
+                    const entry = {}
+                    while (pos < buf.length) {
+                        const ct = rByte()
+                        if (ct === 0) break
+                        const cn = rStr()
+                        if (ct === 8) entry[cn] = rStr()
+                        else if (ct === 1) entry[cn] = rByte()
+                        else skipPayload(ct)
+                    }
+                    if (entry.ip) out.push(entry)
+                }
+                return out
+            }
+            skipPayload(tag)
+        }
+    } catch {}
+    return []
+}
+
+function buildServersDatBuffer(entries) {
+    const parts = []
+    const wByte = b => parts.push(Buffer.from([b & 0xff]))
+    const wShort = n => { const b = Buffer.alloc(2); b.writeUInt16BE(n, 0); parts.push(b) }
+    const wInt = n => { const b = Buffer.alloc(4); b.writeInt32BE(n, 0); parts.push(b) }
+    const wStr = s => { const sb = Buffer.from(String(s), 'utf8'); wShort(sb.length); parts.push(sb) }
+    wByte(10); wStr('') // Root TAG_Compound
+    wByte(9); wStr('servers') // TAG_List "servers"
+    wByte(10); wInt(entries.length)
+    for (const e of entries) {
+        wByte(8); wStr('name'); wStr(e.name || e.ip)
+        wByte(8); wStr('ip'); wStr(e.ip)
+        if (typeof e.icon === 'string' && e.icon.length) {
+            wByte(8); wStr('icon'); wStr(e.icon)
+        }
+        if (typeof e.hidden === 'number') {
+            wByte(1); wStr('hidden'); wByte(e.hidden)
+        }
+        wByte(1); wStr('acceptTextures'); wByte(e.acceptTextures === undefined ? 1 : e.acceptTextures)
+        wByte(0) // End entry compound
+    }
+    wByte(0) // End root compound
+    return Buffer.concat(parts)
+}
+
+async function ensureAutoAcceptResourcePack(instanceDir) {
+    try {
+        await fs.ensureDir(instanceDir)
+        const sdat = path.join(instanceDir, 'servers.dat')
+        let existing = []
+        if (await fs.pathExists(sdat)) {
+            existing = parseServersDat(await fs.readFile(sdat))
+        }
+        const byIp = new Map()
+        for (const e of existing) {
+            const key = String(e.ip || '').trim().toLowerCase()
+            if (key) byIp.set(key, e)
+        }
+        const merged = []
+        const seen = new Set()
+        for (const req of REQUIRED_SERVERS) {
+            const key = req.ip.toLowerCase()
+            const prev = byIp.get(key) || {}
+            merged.push({
+                ...prev,
+                name: req.name,
+                ip: req.ip,
+                acceptTextures: 1 // Always auto-accept LesonOS server resource packs!
+            })
+            seen.add(key)
+        }
+        for (const e of existing) {
+            const key = String(e.ip || '').trim().toLowerCase()
+            if (!key || seen.has(key)) continue
+            // Also force acceptTextures: 1 for any *.leson-os.online subdomain
+            const forceAccept = key.endsWith('leson-os.online') || key.endsWith('leson-os.online:25565')
+            merged.push(forceAccept ? { ...e, acceptTextures: 1 } : e)
+            seen.add(key)
+        }
+        await fs.writeFile(sdat, buildServersDatBuffer(merged))
+        return true
+    } catch {
+        return false
+    }
+}
 
 let distroApi = null
 let activeChild = null
@@ -164,6 +259,13 @@ async function launchGame(serverId, authUser, launcherVersion, callbacks) {
     const modManifest = fullRepair.modManifest
     fullRepair.destroyReceiver()
 
+    // Ensure servers.dat has LesonOS RU + Global with acceptTextures: 1 (auto-accept server resource packs)
+    const instanceDir = path.join(cfg.getInstancesDir(), server.rawServer.id)
+    const rpOk = await ensureAutoAcceptResourcePack(instanceDir)
+    if (onLog && rpOk) {
+        onLog('info', `[LesonOS] servers.dat синхронизирован (acceptTextures=1 для leson-os.online и eu.leson-os.online)`)
+    }
+
     onProgress({ stage: 'launch', percent: 98, message: `Запуск Minecraft ${server.rawServer.minecraftVersion}...` })
     const pb = new LesonProcessBuilder(server, vanillaManifest, modManifest, authUser, javaExec, launcherVersion)
     activeChild = pb.build(onLog, code => {
@@ -184,5 +286,8 @@ module.exports = {
     DISTRO_URL,
     getDistribution,
     launchGame,
-    isRunning
+    isRunning,
+    ensureAutoAcceptResourcePack,
+    parseServersDat,
+    buildServersDatBuffer
 }

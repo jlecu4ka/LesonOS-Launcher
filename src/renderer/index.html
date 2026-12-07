@@ -10,17 +10,22 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Ambient orbs matching leson-os.online -->
+  <!-- Ambient orbs & grid matching leson-os.online -->
   <div class="bg-grid"></div>
   <div class="orb orb-a"></div>
   <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+
+  <!-- Seasonal ambient particle canvas (snow / petals / leaves / spooky wisps) -->
+  <canvas id="launcherAmbientCanvas"></canvas>
 
   <!-- Custom Frameless Titlebar -->
   <header class="titlebar">
     <div class="tb-brand">
       <img src="../../build/icon.png" class="tb-icon" alt="LesonOS" />
       <span class="logo">LESONOS-MC</span>
-      <span class="ver-pill" id="verPill">v1.0.5</span>
+      <span class="ver-pill" id="verPill">v...</span>
+      <span class="season-pill" id="seasonPill" style="display:none;"></span>
     </div>
     <div class="tb-center">
       <div class="status-pill" id="statusPill" title="Живой статус сети leson-os.online">
@@ -35,6 +40,9 @@
     </div>
   </header>
 
+  <!-- Festive Garland (Winter & New Year, synced with leson-os.online) -->
+  <div id="siteGarlandBar" aria-hidden="true"></div>
+
   <!-- Main App Shell -->
   <div class="app-shell">
     <!-- Left Navigation Sidebar -->
@@ -45,6 +53,9 @@
         </button>
         <button class="nav-item" data-tab="servers">
           <span class="nav-ic">◈</span><span>Сервера</span>
+        </button>
+        <button class="nav-item" data-tab="shaders">
+          <span class="nav-ic">✨</span><span>Шейдеры</span>
         </button>
         <button class="nav-item" data-tab="profile">
           <span class="nav-ic">👤</span><span>Профиль</span>
@@ -70,8 +81,8 @@
 
       <!-- Account Card -->
       <div class="user-card" id="userCard">
-        <img id="userAvatar" class="user-av" src="" alt="" />
-        <div class="user-meta">
+        <img id="userAvatar" class="user-av" src="https://leson-os.online/get_avatar.php?username=Steve" alt="" />
+        <div class="user-meta" id="userMetaClick" title="Открыть вкладку Профиль">
           <div class="user-name" id="userName">Не авторизован</div>
           <div class="user-sub">
             <span class="rank-badge" id="userRank">ГОСТЬ</span>
@@ -83,19 +94,22 @@
     </aside>
 
     <!-- Content Area -->
-    <main class="content">
+    <main class="content" id="mainContent">
       <!-- TAB: PLAY -->
       <section class="tab-panel active" id="tab-play">
         <div class="hero-card">
           <div class="hero-badge"><span class="dot on"></span> ОФИЦИАЛЬНЫЙ ЛАУНЧЕР LESON-OS.ONLINE</div>
           <h1 class="hero-title" id="heroServerName">LesonOS-MC • Основной (RU)</h1>
-          <p class="hero-desc" id="heroServerDesc">Прямое подключение для РФ и СНГ. Vanilla+, Анархия, Хаб, GunGame и Мини-игры.</p>
+          <p class="hero-desc" id="heroServerDesc">Прямое подключение для РФ и СНГ. Vanilla+, Анархия, Хаб, GunGame и Мини-игры (MC 26.3 + Fabric).</p>
 
           <div class="hero-meta-row">
             <div class="meta-chip"><span>Адрес</span><strong id="heroAddr">leson-os.online</strong></div>
             <div class="meta-chip"><span>Версия</span><strong id="heroVer">MC 26.3</strong></div>
-            <div class="meta-chip"><span>Java</span><strong id="heroJava">Java 25+</strong></div>
             <div class="meta-chip"><span>Память</span><strong id="heroRam">4096 МБ</strong></div>
+            <div class="meta-chip clickable" id="heroShaderChip" title="Нажмите для настройки шейдеров Iris">
+              <span>Шейдеры Iris</span>
+              <strong id="heroShaderState">Выключены</strong>
+            </div>
           </div>
 
           <!-- Progress bar -->
@@ -114,7 +128,8 @@
               <span id="btnPlayText">▶ ИГРАТЬ</span>
             </button>
             <button class="btn secondary" id="btnOpenFolder">📁 Папка клиента</button>
-            <button class="btn secondary" id="btnPickProfile">◈ Сменить профиль</button>
+            <button class="btn secondary" id="btnPickServer">◈ Сменить сервер</button>
+            <button class="btn secondary" id="btnQuickShaders">✨ Шейдеры</button>
           </div>
         </div>
 
@@ -128,42 +143,146 @@
         </div>
       </section>
 
-      <!-- TAB: SERVERS / PROFILES -->
+      <!-- TAB: SERVERS -->
       <section class="tab-panel" id="tab-servers">
         <div class="section-head">
-          <h2>Выбор профиля и маршрута</h2>
+          <div>
+            <h2>Выбор сервера и маршрута</h2>
+            <p class="dim" style="margin:4px 0 0;">Оба маршрута ведут в единую сеть LesonOS-MC на базе Minecraft 26.3 Fabric + Fabulously Optimized + Simple Voice Chat.</p>
+          </div>
           <button class="btn secondary sm" id="btnRefreshDistro">↻ Обновить список</button>
         </div>
         <div class="servers-grid" id="serversGrid"></div>
       </section>
 
-      <!-- TAB: NEWS -->
-      
-      <!-- PROFILE TAB -->
-      <section class="tab-panel" id="tab-profile">
-        <div class="panel-head">
-          <h2>Профиль игрока</h2>
-          <p>Синхронизировано с <span style="color:var(--accent)">leson-os.online</span></p>
+      <!-- TAB: SHADERS (IRIS) -->
+      <section class="tab-panel" id="tab-shaders">
+        <div class="section-head">
+          <div>
+            <h2>Управление шейдерами Iris</h2>
+            <p class="dim" style="margin:4px 0 0;">Клиент: <b id="shaderServerLabel" style="color:var(--primary)">LesonOS-Main-RU</b> · Настройки пишутся напрямую в <code>config/iris.properties</code></p>
+          </div>
+          <div class="btn-row">
+            <button class="btn sm" id="btnImportShader">+ Добавить .zip</button>
+            <button class="btn secondary sm" id="btnOpenShadersDir">📁 Папка shaderpacks</button>
+            <button class="btn secondary sm" id="btnRefreshShaders">↻</button>
+          </div>
         </div>
-        <div class="card" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:24px;">
-          <img id="profBigAvatar" src="https://leson-os.online/get_avatar.php?username=Steve" alt="Avatar" style="width:96px;height:96px;border-radius:18px;border:2px solid rgba(255,152,0,.45);background:#0c0e18;object-fit:cover;" />
-          <div style="flex:1;min-width:220px;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-              <h3 id="profNick" style="font-size:1.45rem;margin:0;">Не авторизован</h3>
-              <span id="profRankBadge" class="ver-pill">ГОСТЬ</span>
+
+        <!-- Master toggle + active shader banner -->
+        <div class="glass-card shader-hero-card">
+          <div class="shader-hero-left">
+            <div class="shader-status-dot" id="shaderStatusDot"></div>
+            <div>
+              <div class="shader-hero-title" id="shaderActiveTitle">Шейдеры выключены</div>
+              <div class="dim" id="shaderActiveSub" style="margin:2px 0 0;">Выберите установленный .zip шейдер ниже или скачайте готовый набор из каталога.</div>
             </div>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;font-size:.92rem;color:#cbd5e1;">
-              <span>💎 Баланс: <b id="profCoins" style="color:#ffd180">0 LC</b></span>
-              <span title="Выдаётся за активность на сайте и в игре">⚡ Активность: <b id="profActivity" style="color:#38bdf8">—</b></span>
+          </div>
+          <label class="switch-wrap" title="Включить или выключить шейдеры Iris при запуске игры">
+            <span class="switch-label" id="shaderToggleLabel">Выкл</span>
+            <input type="checkbox" id="chkShadersEnabled" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- Shader download progress -->
+        <div class="progress-wrap" id="shaderProgressWrap" style="display:none; margin-top:14px;">
+          <div class="progress-head">
+            <span id="shaderProgressMsg">Загрузка шейдера...</span>
+            <span id="shaderProgressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="shaderProgressFill"></div>
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:18px;">
+          <h3 style="font-family:var(--font-display);font-size:1.02rem;">Установленные шейдеры (<span id="shaderCount">0</span>)</h3>
+        </div>
+        <div class="shaders-list" id="installedShadersList">
+          <div class="glass-card dim">Загрузка списка шейдеров...</div>
+        </div>
+
+        <div class="section-head" style="margin-top:22px;">
+          <h3 style="font-family:var(--font-display);font-size:1.02rem;">Популярные шейдеры для Iris (Modrinth · 1 клик)</h3>
+        </div>
+        <div class="catalog-grid" id="shaderCatalogGrid"></div>
+      </section>
+
+      <!-- TAB: PROFILE -->
+      <section class="tab-panel" id="tab-profile">
+        <div class="section-head">
+          <div>
+            <h2>Профиль игрока</h2>
+            <p class="dim" style="margin:4px 0 0;">Живая синхронизация с <span style="color:var(--accent)">leson-os.online</span></p>
+          </div>
+          <div class="btn-row">
+            <button class="btn secondary sm" id="btnRefreshProfile">↻ Обновить с сайта</button>
+            <button class="btn secondary sm" id="btnProfileSwitchAcc">⇄ Сменить аккаунт</button>
+          </div>
+        </div>
+
+        <div class="profile-layout">
+          <!-- Main profile card -->
+          <div class="glass-card profile-main-card">
+            <div class="prof-header">
+              <div class="prof-av-wrap">
+                <img id="profBigAvatar" src="https://leson-os.online/get_avatar.php?username=Steve" alt="Avatar" class="prof-big-av" />
+                <span class="prof-av-tag" id="profAvatarSource" style="display:none;">Сайт</span>
+              </div>
+              <div class="prof-identity">
+                <div class="prof-title-row">
+                  <h3 id="profNick">Не авторизован</h3>
+                  <span id="profRankBadge" class="rank-badge rank-lg">ГОСТЬ</span>
+                  <span id="profAccType" class="acc-type-pill">Гость</span>
+                </div>
+                <p id="profBio" class="prof-bio">Войдите в аккаунт LesonOS, чтобы увидеть ранг, баланс, активность и скин.</p>
+                <div class="prof-sub-meta">
+                  <span id="profRegDate" style="display:none;">📅 С нами с —</span>
+                  <span id="profUuidShort" style="display:none;"></span>
+                </div>
+              </div>
             </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn-primary" id="btnOpenWebProfile" style="padding:10px 18px;border-radius:12px;border:none;cursor:pointer;font-weight:700;">🌐 Открыть профиль на сайте</button>
-              <button class="btn-secondary" id="btnOpenShadersDir" style="padding:10px 18px;border-radius:12px;cursor:pointer;font-weight:600;">✨ Папка шейдеров (Iris)</button>
+
+            <div class="prof-stats-grid">
+              <div class="prof-stat-tile">
+                <span class="pst-label">💎 Баланс LeCoin</span>
+                <strong class="pst-val gold" id="profCoins">0 LC</strong>
+              </div>
+              <div class="prof-stat-tile" title="Выдаётся за игру на серверах и ежедневные визиты на сайт">
+                <span class="pst-label">⚡ Активность</span>
+                <strong class="pst-val cyan" id="profActivity">—</strong>
+                <small class="pst-sub" id="profActivitySub"></small>
+              </div>
+              <div class="prof-stat-tile">
+                <span class="pst-label">⏱ В игре</span>
+                <strong class="pst-val" id="profPlaytime">—</strong>
+                <small class="pst-sub" id="profStreakSub"></small>
+              </div>
             </div>
+
+            <div class="btn-row" style="margin-top:18px;">
+              <button class="btn" id="btnOpenWebProfile">🌐 Открыть профиль на сайте</button>
+              <button class="btn secondary" id="btnProfileShaders">✨ Шейдеры Iris</button>
+              <button class="btn secondary" id="btnOpenWebSkins">🎨 Сменить скин на сайте</button>
+            </div>
+          </div>
+
+          <!-- Skin preview card -->
+          <div class="glass-card profile-skin-card">
+            <div class="skin-card-head">
+              <h3>Скин персонажа</h3>
+              <span class="skin-tag" id="profSkinTag">Авто</span>
+            </div>
+            <div class="skin-stage">
+              <canvas id="profSkinCanvas" width="144" height="240"></canvas>
+            </div>
+            <p class="dim" id="profSkinHint" style="text-align:center;margin:8px 0 0;font-size:0.74rem;">Синхронизирован с сервером скинов leson-os.online</p>
           </div>
         </div>
       </section>
 
+      <!-- TAB: NEWS -->
       <section class="tab-panel" id="tab-news">
         <div class="section-head">
           <h2>Новости проекта LesonOS-MC</h2>
@@ -212,7 +331,7 @@
 
           <div class="glass-card">
             <h3>Java и аргументы JVM</h3>
-            <label>Путь к Java (оставьте пустым для автоустановки OpenJDK 25/21)</label>
+            <label>Путь к Java (оставьте пустым для автоустановки OpenJDK 25)</label>
             <div class="input-with-btn">
               <input type="text" id="inpJava" placeholder="Автовыбор (рекомендуется)" />
               <button class="btn secondary sm" id="btnPickJava">Обзор</button>
@@ -222,8 +341,18 @@
           </div>
 
           <div class="glass-card">
-            <h3>Обслуживание</h3>
-            <p class="dim">Все файлы хранятся в отдельной папке <code>.lesonoslauncher</code>.</p>
+            <h3>Сезонная тема и обслуживание</h3>
+            <label>Тема оформления (синхронизируется с сайтом)</label>
+            <select id="selThemeOverride" class="styled-select">
+              <option value="auto">Авто с leson-os.online (по датам / праздникам)</option>
+              <option value="default">Стоковая рыжая (как летом)</option>
+              <option value="winter">Зима (снег + гирлянда)</option>
+              <option value="newyear">Новый год (гирлянда + снег)</option>
+              <option value="spring">Весна (лепестки сакуры)</option>
+              <option value="autumn">Осень (листопад)</option>
+              <option value="halloween">Хэллоуин (мистика)</option>
+            </select>
+            <p class="dim" style="margin-bottom:10px;">Все файлы хранятся в отдельной папке <code>.lesonoslauncher</code>.</p>
             <div class="btn-row">
               <button class="btn secondary sm" id="btnOpenDataDir">📁 Папка лаунчера</button>
               <button class="btn danger sm" id="btnClearCache">🗑 Сбросить кэш файлов</button>
@@ -241,7 +370,7 @@
           <h2>Логи запуска Minecraft</h2>
           <button class="btn secondary sm" id="btnClearLogs">Очистить</button>
         </div>
-        <pre class="console-box" id="consoleBox">[LesonOS Launcher v1.0.3] Готов к запуску.</pre>
+        <pre class="console-box" id="consoleBox">[LesonOS Launcher] Инициализация...</pre>
       </section>
     </main>
   </div>

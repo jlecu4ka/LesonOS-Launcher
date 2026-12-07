@@ -11,6 +11,169 @@ const SITE_URL = 'https://leson-os.online'
 const MS_CLIENT_ID = '00000000402b5328'
 const MS_REDIRECT = 'https://login.live.com/oauth20_desktop.srf'
 
+const SHADER_CATALOG = [
+    {
+        slug: 'complementary-reimagined',
+        name: 'Complementary Reimagined',
+        tier: 'Средний',
+        desc: 'Эталонные ванильные шейдеры с объёмными облаками, мягким светом и высоким FPS.'
+    },
+    {
+        slug: 'complementary-unbound',
+        name: 'Complementary Unbound',
+        tier: 'Средний / Высокий',
+        desc: 'Более реалистичные вода и облака на базе Complementary, отлично смотрится на 26.3.'
+    },
+    {
+        slug: 'makeup-ultra-fast-shaders',
+        name: 'MakeUp - Ultra Fast',
+        tier: 'Лёгкий (макс. FPS)',
+        desc: 'Сверхлёгкие шейдеры с тенями и бликами даже для слабых ПК и ноутбуков.'
+    },
+    {
+        slug: 'bsl-shaders',
+        name: 'BSL Shaders',
+        tier: 'Средний',
+        desc: 'Тёплое кинематографичное освещение, плавная вода и мягкий bloom.'
+    },
+    {
+        slug: 'solas-shader',
+        name: 'Solas Shader',
+        tier: 'Средний / Высокий',
+        desc: 'Красивое ночное небо с полярным сиянием, динамический цветной свет и высокий FPS.'
+    }
+]
+
+function getInstanceDir(serverId) {
+    const id = serverId || cfg.getSelectedServer() || 'LesonOS-Main-RU'
+    return path.join(cfg.getInstancesDir(), id)
+}
+
+function getShaderpacksDir(serverId) {
+    return path.join(getInstanceDir(serverId), 'shaderpacks')
+}
+
+function getIrisPropsPath(serverId) {
+    return path.join(getInstanceDir(serverId), 'config', 'iris.properties')
+}
+
+function readIrisConfig(serverId) {
+    const p = getIrisPropsPath(serverId)
+    const out = { enabled: false, activePack: '' }
+    if (!fs.existsSync(p)) return out
+    try {
+        const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/)
+        for (const raw of lines) {
+            const line = raw.trim()
+            if (!line || line.startsWith('#')) continue
+            const eq = line.indexOf('=')
+            if (eq === -1) continue
+            const k = line.slice(0, eq).trim()
+            const v = line.slice(eq + 1).trim()
+            if (k === 'enableShaders') out.enabled = (v.toLowerCase() === 'true')
+            if (k === 'shaderPack') out.activePack = (v === '(internal)' || v === '(off)') ? '' : v
+        }
+    } catch {}
+    return out
+}
+
+function writeIrisConfig(serverId, { enabled, shaderPack }) {
+    const p = getIrisPropsPath(serverId)
+    fs.ensureDirSync(path.dirname(p))
+    const existing = fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split(/\r?\n/) : ['# Iris Shaders config (managed by LesonOS Launcher)']
+    let hasEnabled = false
+    let hasPack = false
+    const updated = existing.map(line => {
+        const trimmed = line.trim()
+        if (trimmed.startsWith('enableShaders=')) {
+            hasEnabled = true
+            return `enableShaders=${enabled ? 'true' : 'false'}`
+        }
+        if (trimmed.startsWith('shaderPack=')) {
+            hasPack = true
+            return `shaderPack=${shaderPack || ''}`
+        }
+        return line
+    })
+    if (!hasEnabled) updated.push(`enableShaders=${enabled ? 'true' : 'false'}`)
+    if (!hasPack) updated.push(`shaderPack=${shaderPack || ''}`)
+    fs.writeFileSync(p, updated.join('\n').replace(/\n+$/, '\n'), 'utf8')
+}
+
+async function listShadersForServer(serverId) {
+    const dir = getShaderpacksDir(serverId)
+    await fs.ensureDir(dir)
+    const iris = readIrisConfig(serverId)
+    const entries = await fs.readdir(dir, { withFileTypes: true })
+    const packs = []
+    for (const ent of entries) {
+        if (ent.name.startsWith('.')) continue
+        const full = path.join(dir, ent.name)
+        if (ent.isFile() && ent.name.toLowerCase().endsWith('.zip')) {
+            const st = await fs.stat(full)
+            packs.push({
+                fileName: ent.name,
+                displayName: ent.name.replace(/\.zip$/i, '').replace(/[_+]+/g, ' '),
+                sizeBytes: st.size,
+                isDir: false,
+                modifiedAt: st.mtimeMs
+            })
+        } else if (ent.isDirectory()) {
+            const st = await fs.stat(full)
+            packs.push({
+                fileName: ent.name,
+                displayName: ent.name.replace(/[_+]+/g, ' '),
+                sizeBytes: 0,
+                isDir: true,
+                modifiedAt: st.mtimeMs
+            })
+        }
+    }
+    packs.sort((a, b) => a.displayName.localeCompare(b.displayName, 'ru'))
+    return {
+        serverId: serverId || cfg.getSelectedServer() || 'LesonOS-Main-RU',
+        dir,
+        enabled: iris.enabled,
+        activePack: iris.activePack,
+        packs
+    }
+}
+
+function resolveDateSeasonTheme() {
+    const now = new Date()
+    const mm = String(now.getMonth() + 1).padStart(2, '0')
+    const dd = String(now.getDate()).padStart(2, '0')
+    const md = `${mm}-${dd}`
+    if (md >= '12-20' || md <= '01-15') return 'newyear'
+    if (md >= '10-25' && md <= '11-05') return 'halloween'
+    if (md >= '12-01' || md <= '02-28') return 'winter'
+    if (md >= '03-01' && md <= '05-31') return 'spring'
+    if (md >= '06-01' && md <= '08-31') return 'default' // Summer = stock orange!
+    if (md >= '09-01' && md <= '11-30') return 'autumn'
+    return 'default'
+}
+
+function mapProfileFields(data, username) {
+    return {
+        rank: data.rank || 'Игрок',
+        rankId: data.rank_id || 'default',
+        coins: Number(data.coins || 0),
+        activityPoints: Number(data.activity_points || 0),
+        activityRank: data.activity_rank || null,
+        activityPos: data.activity_pos ?? null,
+        streakDays: Number(data.streak_days || 0),
+        serverMinutes: Number(data.server_minutes || 0),
+        playtimeHours: Number(data.playtime_hours || 0),
+        regDate: data.reg_date || '',
+        bio: data.bio || '',
+        avatar: data.avatar || `${SITE_URL}/get_avatar.php?username=${encodeURIComponent(username)}`,
+        skinUrl: data.skin_url || `${SITE_URL}/skin_api.php?mode=proxy&username=${encodeURIComponent(username)}`,
+        hasCustomSkin: !!data.has_custom_skin,
+        hasUploadedAvatar: !!data.has_uploaded_avatar,
+        profileUrl: data.profile_url || `${SITE_URL}/#profile/${encodeURIComponent(username)}`
+    }
+}
+
 let mainWin = null
 
 function createWindow() {
@@ -163,11 +326,34 @@ ipcMain.handle('auth:loginLeson', async (_, { username, password, code }) => {
         displayName: data.username,
         uuid: data.uuid,
         accessToken: 'offline',
-        rank: data.rank || 'default',
-        coins: data.coins || 0,
-        avatar: data.avatar || `${SITE_URL}/get_avatar.php?username=${encodeURIComponent(data.username)}`
+        ...mapProfileFields(data, data.username)
     })
     return { success: true, account: acc, accounts: cfg.getAccounts() }
+})
+
+// Live profile refresh from leson-os.online (rank, coins, activity, skin/avatar)
+ipcMain.handle('profile:refresh', async (_, usernameOverride) => {
+    const acc = cfg.getSelectedAccount()
+    const targetName = usernameOverride || (acc && (acc.username || acc.displayName))
+    if (!targetName) return { success: false, message: 'Не авторизован' }
+    try {
+        const res = await fetch(`${SITE_URL}/launcher_auth.php?action=profile&username=${encodeURIComponent(targetName)}`)
+        const data = await res.json()
+        if (!data || !data.success) {
+            return { success: false, message: (data && data.message) || 'Профиль не найден на сайте', account: acc }
+        }
+        const patch = mapProfileFields(data, data.username || targetName)
+        let updated = acc
+        if (acc && (acc.username || '').toLowerCase() === (data.username || targetName).toLowerCase()) {
+            updated = cfg.patchAccount(acc.uuid, {
+                displayName: data.username || acc.displayName,
+                ...patch
+            })
+        }
+        return { success: true, profile: { username: data.username, ...patch }, account: updated, accounts: cfg.getAccounts() }
+    } catch (e) {
+        return { success: false, message: String(e.message || e), account: acc }
+    }
 })
 
 // Optional Microsoft OAuth login
@@ -231,7 +417,7 @@ ipcMain.handle('auth:logout', (_, uuid) => {
     return { account: cfg.getSelectedAccount(), accounts: cfg.getAccounts() }
 })
 
-// Live server status + dynamic RSS news
+// Live server status + dynamic RSS news + seasonal site theme
 ipcMain.handle('net:serverStatus', async () => {
     try {
         const r = await fetch(`${SITE_URL}/server_status.php`)
@@ -239,6 +425,127 @@ ipcMain.handle('net:serverStatus', async () => {
     } catch {
         return { online: false, players: 0, max: 500 }
     }
+})
+
+ipcMain.handle('net:siteTheme', async () => {
+    const fallback = resolveDateSeasonTheme()
+    try {
+        const r = await fetch(`${SITE_URL}/site_theme_api.php`)
+        const d = await r.json()
+        if (d && d.success && typeof d.active_theme === 'string') {
+            // Summer is intentionally removed — always maps to stock orange ('default')
+            const active = d.active_theme === 'summer' ? 'default' : d.active_theme
+            return { theme: active, source: 'site', manual: d.manual_theme || 'auto' }
+        }
+    } catch {}
+    return { theme: fallback, source: 'date', manual: 'auto' }
+})
+
+// Iris Shaders Management
+ipcMain.handle('shaders:list', async (_, serverId) => listShadersForServer(serverId))
+
+ipcMain.handle('shaders:set', async (_, { serverId, enabled, shaderPack }) => {
+    const cur = readIrisConfig(serverId)
+    const nextPack = shaderPack !== undefined ? shaderPack : cur.activePack
+    const nextEnabled = enabled !== undefined ? !!enabled : cur.enabled
+    writeIrisConfig(serverId, { enabled: nextEnabled && !!nextPack, shaderPack: nextPack })
+    return listShadersForServer(serverId)
+})
+
+ipcMain.handle('shaders:openDir', async (_, serverId) => {
+    const dir = getShaderpacksDir(serverId)
+    await fs.ensureDir(dir)
+    await shell.openPath(dir)
+    return { ok: true, dir }
+})
+
+ipcMain.handle('shaders:import', async (_, serverId) => {
+    const res = await dialog.showOpenDialog(mainWin, {
+        title: 'Выберите архивы шейдеров Iris (.zip)',
+        filters: [{ name: 'Shader Packs (.zip)', extensions: ['zip'] }],
+        properties: ['openFile', 'multiSelections']
+    })
+    if (res.canceled || !res.filePaths.length) return { canceled: true }
+    const dir = getShaderpacksDir(serverId)
+    await fs.ensureDir(dir)
+    let firstImported = null
+    for (const src of res.filePaths) {
+        const base = path.basename(src)
+        await fs.copy(src, path.join(dir, base), { overwrite: true })
+        if (!firstImported) firstImported = base
+    }
+    if (firstImported) {
+        writeIrisConfig(serverId, { enabled: true, shaderPack: firstImported })
+    }
+    const state = await listShadersForServer(serverId)
+    return { canceled: false, importedCount: res.filePaths.length, firstImported, state }
+})
+
+ipcMain.handle('shaders:delete', async (_, { serverId, fileName }) => {
+    if (!fileName || path.basename(fileName) !== fileName) {
+        throw new Error('Некорректное имя файла шейдера')
+    }
+    const dir = getShaderpacksDir(serverId)
+    const full = path.join(dir, fileName)
+    await fs.remove(full)
+    await fs.remove(full + '.txt').catch(() => {})
+    const cur = readIrisConfig(serverId)
+    if (cur.activePack === fileName) {
+        writeIrisConfig(serverId, { enabled: false, shaderPack: '' })
+    }
+    return listShadersForServer(serverId)
+})
+
+ipcMain.handle('shaders:catalog', () => SHADER_CATALOG)
+
+ipcMain.handle('shaders:download', async (_, { serverId, slug }) => {
+    const item = SHADER_CATALOG.find(x => x.slug === slug)
+    if (!item) throw new Error('Шейдер не найден в каталоге')
+    sendToUI('shaders:progress', { slug, percent: 5, message: `Поиск ${item.name} на Modrinth...` })
+    const headers = { 'User-Agent': `LesonOS-Launcher/${app.getVersion()} (https://leson-os.online)` }
+    let versions = []
+    try {
+        const r1 = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?loaders=%5B%22iris%22%5D`, { headers })
+        if (r1.ok) versions = await r1.json()
+    } catch {}
+    if (!Array.isArray(versions) || !versions.length) {
+        const r2 = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`, { headers })
+        if (!r2.ok) throw new Error('Modrinth API временно недоступен')
+        versions = await r2.json()
+    }
+    let chosenFile = null
+    for (const ver of versions) {
+        const files = ver.files || []
+        const f = files.find(x => x.primary && /\.zip$/i.test(x.filename)) || files.find(x => /\.zip$/i.test(x.filename))
+        if (f && f.url) { chosenFile = f; break }
+    }
+    if (!chosenFile) throw new Error('Не найден .zip архив шейдера для Iris')
+
+    const dir = getShaderpacksDir(serverId)
+    await fs.ensureDir(dir)
+    const safeName = path.basename(chosenFile.filename)
+    const destPath = path.join(dir, safeName)
+
+    sendToUI('shaders:progress', { slug, percent: 15, message: `Загрузка ${safeName}...` })
+    const dlRes = await fetch(chosenFile.url, { headers })
+    if (!dlRes.ok) throw new Error(`Ошибка загрузки (${dlRes.status})`)
+    const total = Number(dlRes.headers.get('content-length') || chosenFile.size || 0)
+    const reader = dlRes.body.getReader()
+    const chunks = []
+    let received = 0
+    while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        chunks.push(Buffer.from(value))
+        received += value.length
+        const pct = total > 0 ? Math.min(98, 15 + Math.round((received / total) * 80)) : 60
+        sendToUI('shaders:progress', { slug, percent: pct, message: `Загрузка ${safeName}... ${pct}%` })
+    }
+    await fs.writeFile(destPath, Buffer.concat(chunks))
+    writeIrisConfig(serverId, { enabled: true, shaderPack: safeName })
+    sendToUI('shaders:progress', { slug, percent: 100, message: `${item.name} установлен и включён!` })
+    const state = await listShadersForServer(serverId)
+    return { ok: true, fileName: safeName, state }
 })
 
 ipcMain.handle('net:news', async () => {
