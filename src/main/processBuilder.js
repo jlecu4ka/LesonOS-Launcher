@@ -96,6 +96,11 @@ class LesonProcessBuilder {
         const cpSep = process.platform === 'win32' ? ';' : ':'
 
         args.push(`-Djava.library.path=${tempNativePath}`)
+        const modPaths = (mods || []).map(m => m.getPath()).filter(p => p && fs.existsSync(p))
+        if (this.usingFabricLoader && modPaths.length) {
+            args.push(`-Dfabric.addMods=${modPaths.join(path.delimiter)}`)
+        }
+        args.push('--enable-native-access=ALL-UNNAMED')
         args.push('-Dminecraft.launcher.brand=LesonOS-Launcher')
         args.push(`-Dminecraft.launcher.version=${this.launcherVersion}`)
 
@@ -188,6 +193,10 @@ class LesonProcessBuilder {
 
     constructClassPath(mods, tempNativePath) {
         const libs = new Map()
+        const libKey = name => {
+            const p = String(name || '').split(':')
+            return p.length >= 4 ? `${p[0]}:${p[1]}:${p[3]}` : `${p[0]}:${p[1]}`
+        }
         const addLib = (key, filePath) => {
             if (filePath && fs.existsSync(filePath)) {
                 libs.set(key, filePath)
@@ -219,7 +228,7 @@ class LesonProcessBuilder {
                 }
             }
             if (lib.downloads?.artifact?.path) {
-                const key = lib.name.split(':').slice(0, 2).join(':')
+                const key = libKey(lib.name)
                 addLib(key, path.join(this.libPath, lib.downloads.artifact.path))
             }
         }
@@ -228,13 +237,13 @@ class LesonProcessBuilder {
         if (this.modManifest && Array.isArray(this.modManifest.libraries)) {
             for (const lib of this.modManifest.libraries) {
                 if (lib.downloads?.artifact?.path) {
-                    const key = lib.name.split(':').slice(0, 2).join(':')
+                    const key = libKey(lib.name)
                     addLib(key, path.join(this.libPath, lib.downloads.artifact.path))
                 } else if (lib.name) {
                     const parts = lib.name.split(':')
                     if (parts.length >= 3) {
                         const rel = path.join(...parts[0].split('.'), parts[1], parts[2], `${parts[1]}-${parts[2]}.jar`)
-                        addLib(`${parts[0]}:${parts[1]}`, path.join(this.libPath, rel))
+                        addLib(libKey(lib.name), path.join(this.libPath, rel))
                     }
                 }
             }
@@ -245,7 +254,7 @@ class LesonProcessBuilder {
             for (const mdl of list || []) {
                 const t = mdl.rawModule.type
                 if (t === Type.Library || t === Type.Fabric || t === Type.ForgeHosted) {
-                    const key = mdl.rawModule.id.split(':').slice(0, 2).join(':')
+                    const key = libKey(mdl.rawModule.id)
                     addLib(key, mdl.getPath())
                 }
                 if (mdl.subModules && mdl.subModules.length) walkLibs(mdl.subModules)
