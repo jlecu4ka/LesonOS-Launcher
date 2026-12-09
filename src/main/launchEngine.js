@@ -15,6 +15,32 @@ const cfg = require('./config')
 const LesonProcessBuilder = require('./processBuilder')
 
 const DISTRO_URL = 'https://leson-os.online/launcher/distribution.json'
+const CLIENT_DEFAULTS_URL = 'https://leson-os.online/launcher/client_defaults.json'
+
+const FALLBACK_CLIENT_DEFAULTS = {
+    defaultsVersion: 'v2',
+    fov: 0.75, // 100° in Minecraft options.txt scale: (deg - 70) / 40
+    soundMaster: 0.1,
+    soundMusic: 0.1,
+    skipOnboarding: true,
+    autoEnableResourcePacks: ['file/lesonpack.zip'],
+    resourcePackUrls: {
+        'lesonpack.zip': 'https://leson-os.online/launcher/resourcepacks/lesonpack.zip'
+    }
+}
+
+async function fetchClientDefaults() {
+    try {
+        const res = await fetch(CLIENT_DEFAULTS_URL, { signal: AbortSignal.timeout(4000) })
+        if (res.ok) {
+            const d = await res.json()
+            if (d && typeof d === 'object') {
+                return { ...FALLBACK_CLIENT_DEFAULTS, ...d }
+            }
+        }
+    } catch {}
+    return { ...FALLBACK_CLIENT_DEFAULTS }
+}
 
 const REQUIRED_SERVERS = [
     { name: 'LesonOS-MC (RU)', ip: 'leson-os.online' },
@@ -102,26 +128,93 @@ function buildServersDatBuffer(entries) {
 
 // First-launch defaults: FOV 100, master volume 10%, music 10%, no first-time accessibility onboarding.
 // FOV/volume are applied only once (marker file) so the player's later changes are respected.
-async function ensureDefaultOptions(instanceDir) {
+// First-launch defaults: FOV 100° (0.75), master/music volume 10%, skip onboarding,
+// and auto-enable server resourcepacks (lesonpack.zip) configured in Launcher Studio.
+async function ensureDefaultOptions(instanceDir, remoteDefaults = null) {
     try {
         await fs.ensureDir(instanceDir)
+        const defaults = remoteDefaults || await fetchClientDefaults()
+        const rpDir = path.join(instanceDir, 'resourcepacks')
+        await fs.ensureDir(rpDir)
+
+        // Ensure configured resourcepack .zip files exist in resourcepacks/ (fallback if not downloaded by Helios)
+        const rpUrls = defaults.resourcePackUrls || {}
+        for (const [fileName, url] of Object.entries(rpUrls)) {
+            const safe = path.basename(fileName)
+            const dest = path.join(rpDir, safe)
+            if (!(await fs.pathExists(dest)) && typeof url === 'string' && /^https?:\/\//i.test(url)) {
+                try {
+                    const r = await fetch(url, { signal: AbortSignal.timeout(10000) })
+                    if (r.ok) {
+                        await fs.writeFile(dest, Buffer.from(await r.arrayBuffer()))
+                    }
+                } catch {}
+            }
+        }
+
         const optPath = path.join(instanceDir, 'options.txt')
-        const marker = path.join(instanceDir, '.lesonos_defaults_v1')
-        const lines = (await fs.pathExists(optPath)) ? (await fs.readFile(optPath, 'utf8')).split(/\r?\n/).filter(l => l.length) : []
+        const verTag = String(defaults.defaultsVersion || 'v2').replace(/[^a-zA-Z0-9_-]/g, '')
+        const marker = path.join(instanceDir, `.lesonos_defaults_${verTag}`)
+        const lines = (await fs.pathExists(optPath))
+            ? (await fs.readFile(optPath, 'utf8')).split(/\r?\n/).filter(l => l.length)
+            : []
+
+        const getKey = k => {
+            const line = lines.find(l => l.startsWith(k + ':'))
+            return line ? line.slice(k.length + 1) : null
+        }
         const setKey = (k, v) => {
             const i = lines.findIndex(l => l.startsWith(k + ':'))
             if (i >= 0) lines[i] = `${k}:${v}`
             else lines.push(`${k}:${v}`)
         }
-        // Always skip the first-time setup screen
-        setKey('onboardAccessibility', 'false')
-        setKey('joinedFirstServer', 'true')
+
+        // Always skip the first-time setup screen when enabled
+        if (defaults.skipOnboarding !== false) {
+            setKey('onboardAccessibility', 'false')
+            setKey('joinedFirstServer', 'true')
+        }
+
+        // Normalize FOV if user had broken degree value (> 2.0) from v1.0.9
+        const curFov = parseFloat(getKey('fov'))
+        if (!Number.isNaN(curFov) && curFov > 2.0) {
+            const norm = Math.max(-1.0, Math.min(1.5, (curFov - 70) / 40))
+            setKey('fov', String(Number(norm.toFixed(4))))
+        }
+
+        // Apply FOV & volume once per defaultsVersion so player's later tweaks are preserved
         if (!(await fs.pathExists(marker))) {
-            setKey('fov', '100')
-            setKey('soundCategory_master', '0.1')
-            setKey('soundCategory_music', '0.1')
+            let fovVal = Number(defaults.fov ?? 0.75)
+            if (fovVal > 2.0) fovVal = (fovVal - 70) / 40
+            setKey('fov', String(Number(fovVal.toFixed(4))))
+            setKey('soundCategory_master', String(Number(defaults.soundMaster ?? 0.1)))
+            setKey('soundCategory_music', String(Number(defaults.soundMusic ?? 0.1)))
             await fs.writeFile(marker, new Date().toISOString())
         }
+
+        // Auto-enable configured resourcepacks (e.g. "file/lesonpack.zip") in options.txt
+        const autoPacks = Array.isArray(defaults.autoEnableResourcePacks) ? defaults.autoEnableResourcePacks : []
+        if (autoPacks.length) {
+            let currentPacks = ['vanilla']
+            const rawRp = getKey('resourcePacks')
+            if (rawRp) {
+                try {
+                    const parsed = JSON.parse(rawRp)
+                    if (Array.isArray(parsed)) currentPacks = parsed
+                } catch {}
+            }
+            if (!currentPacks.includes('vanilla')) currentPacks.unshift('vanilla')
+            for (const packId of autoPacks) {
+                const fileName = packId.startsWith('file/') ? packId.slice(5) : packId
+                if (await fs.pathExists(path.join(rpDir, fileName))) {
+                    if (!currentPacks.includes(packId)) {
+                        currentPacks.push(packId)
+                    }
+                }
+            }
+            setKey('resourcePacks', JSON.stringify(currentPacks))
+        }
+
         await fs.writeFile(optPath, lines.join('\n') + '\n')
         return true
     } catch {
